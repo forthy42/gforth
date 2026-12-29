@@ -1,0 +1,23 @@
+#!/bin/bash
+
+if [ ! -z "$1" ]
+then
+    VERSION=$1
+else
+    VERSION=$(gforth --version | cut -f2 -d' ')
+fi
+FILE=gforth-$VERSION.tar.xz
+
+cd tarballs
+
+cat >$FILE.directive <<EOF
+version: 1.1
+directory: gforth
+filename: $FILE
+comment: Released Gforth $VERSION
+EOF
+
+gpg --yes -u 67007C30 --clearsign -o $FILE.directive.asc $FILE.directive
+gpg --yes -u 67007C30 -bs $FILE
+
+curl --user anonymous:bernd@net2o.de --upload-file "$FILE{,.sig,.directive.asc}" ftp://ftp-upload.gnu.org/incoming/ftp/
