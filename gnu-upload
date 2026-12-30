@@ -1,23 +1,38 @@
 #!/bin/bash
+# usage ./gnu-upload [program] [version]
+# if only one parameter is provided, it's version
+
+if [ -f .gnu-upload-config ]
+then
+    . .gnu-upload-config
+fi
+
+if [ ! -z "$2" ]
+then
+    PROGRAM=$1
+    shift
+else
+    PROGRAM=$(git remote get-url --push $(git config "branch.$(git branch --show-current).remote") | sed -e 's,^.*/\([^/]*\)\.git$,\1,g')
+fi
 
 if [ ! -z "$1" ]
 then
     VERSION=$1
 else
-    VERSION=$(gforth --version | cut -f2 -d' ')
+    VERSION=$(git describe --abbrev=0)
 fi
-FILE=gforth-$VERSION.tar.xz
+FILE=$PROGRAM-$VERSION.tar.xz
 
 cd tarballs
 
 cat >$FILE.directive <<EOF
 version: 1.1
-directory: gforth
+directory: $PROGRAM
 filename: $FILE
-comment: Released Gforth $VERSION
+comment: Released $PROGRAM $VERSION
 EOF
 
-gpg --yes -u 67007C30 --clearsign -o $FILE.directive.asc $FILE.directive
-gpg --yes -u 67007C30 -bs $FILE
+gpg --yes $GPG_OPTS --clearsign -o $FILE.directive.asc $FILE.directive
+gpg --yes $GPG_OPTS -bs $FILE
 
 curl --user anonymous:bernd@net2o.de --upload-file "$FILE{,.sig,.directive.asc}" ftp://ftp-upload.gnu.org/incoming/ftp/
