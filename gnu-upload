@@ -1,29 +1,35 @@
 #!/bin/bash
-# usage ./gnu-upload [program] [version]
-# if only one parameter is provided, it's version
+# usage ./gnu-upload [directory/][<program>-<version>.tar.?z]
 
 if [ -f .gnu-upload-config ]
 then
     . .gnu-upload-config
 fi
 
-if [ ! -z "$2" ]
+if [ -z "$1" ]
 then
-    PROGRAM=$1
-    shift
-else
     PROGRAM=$(git remote get-url --push $(git config "branch.$(git branch --show-current).remote") | sed -e 's,^.*/\([^/]*\)\.git$,\1,g')
-fi
-
-if [ ! -z "$1" ]
-then
-    VERSION=$1
-else
     VERSION=$(git describe --abbrev=0)
+    FILE=$PROGRAM-$VERSION.tar.xz
+    if [ -f tarballs/$FILE ]
+    then
+	DIR=tarballs
+    else
+	DIR=.
+    fi
+else
+    FILE=$(basename $1)
+    DIR=$(dirname $1)
+    PROGRAMM=${FILE%-*}
+    VERSION=${FILE#*-}
+    VERSION=${VERSION%.tar.*}
+    VERSION=${VERSION%.tgz}
 fi
-FILE=$PROGRAM-$VERSION.tar.xz
 
-cd tarballs
+if [ ! -z "$DIR" ]
+then
+    cd "$DIR"
+fi
 
 cat >$FILE.directive <<EOF
 version: 1.1
