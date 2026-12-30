@@ -124,8 +124,10 @@ Variable dquad?
 
 : (regs)  ( mod n xt -- )  -rot  FOR  2dup swap execute  11 +  NEXT  2drop ;
 : Regs  ( mod n -- )  ['] constant (regs) ;
-: breg  ( reg -- )  Create c,  DOES> c@  .b ;
+: breg  ( reg -- )  Create [F] , [A]  DOES> @  .b ;
 : bregs ( mod n -- ) ['] breg (regs) ;
+: hreg  ( reg -- )  Create c,  DOES> c@  .b -rex ; \ with REX it is SPL..DIL
+: hregs ( mod n -- ) ['] hreg (regs) ;
 : wadr: ( reg -- )  Create c,  DOES> c@  .wa ;
 : wadr  ( mod n -- ) ['] wadr: (regs) ;
 : xmmreg  ( reg -- )  Create [F] , [A]  DOES> @  .dq ;
@@ -133,8 +135,9 @@ Variable dquad?
       0 7 wadr [BX+SI] [BX+DI] [BP+SI] [BP+DI] [SI] [DI] [BP] [BX]
     300 7 regs  AX CX DX BX SP BP SI DI
 0200300 7 regs  R8 R9 R10 R11 R12 R13 R14 R15
-    300 7 bregs AL CL DL BL AH CH DH BH
-2000300 3 bregs SPL BPL SIL DIL
+    300 3 bregs AL CL DL BL
+    344 3 hregs AH CH DH BH
+2000344 3 bregs SPL BPL SIL DIL
 0200300 7 bregs  R8L R9L R10L R11L R12L R13L R14L R15L
    2300 5 regs ES CS SS DS FS GS
 ' SI alias RP   ' BP alias UP   ' DI Alias OP
@@ -149,21 +152,26 @@ Variable dquad?
     dup $10000 and >r 370 and swap dup $10000 and >r 7 and or
     SIB ! 1 SIB# ! r> r> 2* or 44 or ;
 : #) ( disp -- reg )
-    .64bit @ IF  disp !  44 55 index 4 disp# !  EXIT  THEN
+    .64bit @ IF  disp !  55 44 index 4 disp# !  EXIT  THEN
     disp ! .anow @ IF  55 4  ELSE  66 2  THEN  disp# ! ;
 : R#) ( disp -- reg )
     .64bit @ 0= abort" RIP address only in 64 bit mode"
     disp ! 4 disp# ! .arel on  55 ;
 : *2   100 xor ;    : *4   200 xor ;    : *8   300 xor ;
-: I) ( reg1 reg2 -- ireg )  .anow @ .64bit @ or 0= abort" No Index!"
+: (I)) ( reg1 reg2 -- ireg )  .anow @ .64bit @ or 0= abort" No Index!"
   *8  index ;
-: I#) ( disp32 reg -- ireg ) BP swap I) swap #) drop ;
+: I#) ( disp32 reg -- ireg ) BP swap (I)) swap disp ! 4 disp# ! ;
 : seg)  ( seg disp -- -1 )
   disp !  asize@ disp# !  imm ! 2 imm# !  -1 ;
-: )  ( reg -- reg )  dup SP = IF dup I) ELSE 200077 and THEN ;
-: D) ( disp reg -- reg )  ) >r dup disp !  $80 -$80 within
+\ r/m field for a base: SP and R12 need a SIB byte
+: (base) ( reg -- reg )  dup 307 and 304 = IF SP (I)) ELSE 600077 and THEN ;
+\ BP and R13 as base always need a displacement
+: bp? ( reg -- reg flag )  dup 307 and 305 = ;
+: D) ( disp reg -- reg )  (base) >r dup disp !  $80 -$80 within
   Adisp? @ or IF  200 asize@  ELSE  100 1  THEN disp# ! r> or ;
-: DI) ( disp reg1 reg2 -- ireg )  I) D) ;
+: )  ( reg -- reg )  bp? IF 0 swap D) ELSE (base) THEN ;
+: DI) ( disp reg1 reg2 -- ireg )  (I)) D) ;
+: I) ( reg1 reg2 -- ireg )  swap bp? >r swap (I)) r> IF 0 swap D) THEN ;
 : A: ( -- )  Adisp? on ;        : A::  ( -- )  -2 Adisp? ! ;
 : A#) ( imm -- )  A: #) ;       : Aseg) ( * -- ) A: seg) ;
 : ?fix-i ( r/m reg -- r/m reg )
@@ -175,13 +183,14 @@ Variable dquad?
 : L#  ( imm -- )  imm !  osize@ imm# ! ;
 : A#  ( imm -- )  Aimm? on  L# ;
 : rel)  ( addr -- -2 )  disp ! asize@ disp# ! -2 ;
-: L) ( disp reg -- reg ) ) >r disp ! 200 asize@ disp# ! r> or ;
-: LI) ( disp reg1 reg2 -- reg ) I) L) ;
+: L) ( disp reg -- reg ) (base) >r disp ! 200 asize@ disp# ! r> or ;
+: LI) ( disp reg1 reg2 -- reg ) (I)) L) ;
 : >>mod ( reg1 reg2 -- mod )
     2dup or $80000 and $0F rshift .rex +!  
     dup $10000 and $0E rshift .rex +! 70 and swap
     dup $30000 and $10 rshift .rex +! 307 and or ;
-: >reg ( reg -- reg' )  dup $10000 and $10 rshift .rex +! 7 and ;
+: >reg ( reg -- reg' )  dup $80000 and $0F rshift .rex +!
+    dup $10000 and $10 rshift .rex +! 7 and ;
 : >mod ( reg1 reg2 -- )  >>mod modR/M !  1 modR/M# ! ;
 : CR  ( n -- )  7 and 11 *  $1C0 or ;    0 CR constant CR0
 : DR  ( n -- )  7 and 11 *  $2C0 or ;
@@ -194,15 +203,15 @@ Variable dquad?
 : reg= ( reg flag mask -- flag ) third and = ;
 : reg? ( reg -- reg flag )  $C0 $FFC0 reg= ;
 : ?reg ( reg -- reg )  reg? 0= abort" reg expected!" ;
-: ?mem ( mem -- mem )  dup $C0 < 0= abort" mem expected!" ;
+: ?mem ( mem -- mem )  dup $FFFF and $C0 < 0= abort" mem expected!" ;
 : ?ax  ( reg -- reg )  dup AX <> abort" ax/al expected!" ;
 : cr?  ( reg -- reg flag ) $100 $FF00 reg= ;
 : dr?  ( reg -- reg flag ) $200 $FF00 reg= ;
 : tr?  ( reg -- reg flag ) $300 $FF00 reg= ;
 : sr?  ( reg -- reg flag ) $400 $FF00 reg= ;
-: st?  ( reg -- reg flag ) dup $8 rshift 5 - ;
+: st?  ( reg -- reg flag ) dup $FF00 and $8 rshift 5 - ;
 : ?st  ( reg -- reg ) st? 0< abort" st expected!" ;
-: xr?  ( reg -- reg flag ) dup $FF > ;
+: xr?  ( reg -- reg flag ) dup $FFFF and $FF > ;
 : ?xr  ( reg -- reg )  xr? 0= abort" xr expected!" ;
 : rel? ( reg -- reg flag ) dup -2 = ;
 : seg? ( reg -- reg flag ) dup -1 = ;
@@ -268,14 +277,14 @@ $AB bc.b: stos  $AD bc.b: lods  $AF bc.b: scas
 : assign#  byte? @ 0= IF  osize@ imm# !  ELSE 1 imm# ! THEN ;
 : ?64off  .64bit @ .anow @ 0= and IF  10 disp# ! THEN  0 sib# ! ;
 : ?ofax ( reg ax -- flag )
-    .64bit @ IF  44  ELSE  .anow @ IF 55 ELSE 66 THEN  THEN AX d= ;
+    .64bit @ IF  44 AX d=  SIB @ 45 = and  EXIT  THEN  .anow @ IF 55 ELSE 66 THEN  AX d= ;
 : mov ( r/m reg / reg r/m / reg -- )
-  ?fix-i imm# @
+  imm# @
   IF    assign#  reg?
-        IF    >reg  $B8 or byte? @ 3 lshift xor  byte? off
-	      .64now @ IF  10 imm# !  THEN
+        IF    >reg  $B8 or byte? @ IF  10 xor  byte? off
+	      ELSE  .64now @ IF  10 imm# !  THEN  THEN
         ELSE  0 >mod  $C7  THEN
-  ELSE  2dup or $FFFF and $FF > IF  movxr exit  THEN
+  ELSE  ?fix-i  2dup or $FFFF and $FF > IF  movxr exit  THEN
         2dup ?ofax
         IF  2drop $A1  ?64off  ELSE  2dup swap  ?ofax
             IF  2drop $A3  ?64off  ELSE  reg>mod $88 or  THEN
@@ -374,7 +383,7 @@ $E0 sb: LOOPNE  $E1 sb: LOOPE   $E2 sb: LOOP    $E3 sb: JCXZ
 \ call jmp                                             22dec93py
 
 : call  ( reg / disp -- ) rel?
-  IF  drop $E8 disp @ [A] here [F] 1+ asize@ + - disp ! finish
+  IF  -rex drop $E8 disp @ [A] here [F] 1+ asize@ + - disp ! finish
       exit  THEN  22 $FF -rex modf, ;
 : callf ( reg / seg -- )
   seg? IF  drop $9A  finish exit  THEN  33 $FF -rex modf, ;
@@ -401,7 +410,7 @@ $E0 sb: LOOPNE  $E1 sb: LOOPE   $E2 sb: LOOP    $E3 sb: JCXZ
 $10 cond: vs vc   u< u>=  0= 0<>  u<= u>   0< 0>=  ps pc   <  >=   <=  >
 $10 cond: o  no   b  nb   z  nz   be  nbe  s  ns   pe po   l  nl   le  nle
 : jmpIF  ( addr cond -- )
-  swap [A] here [F] 2 + - dup -$80 $80 within
+  -rex swap [A] here [F] 2 + - dup -$80 $80 within
   IF            disp ! $70 1
   ELSE  0F,  4 - disp ! $80 4  THEN  disp# ! or  -rex finish ;
 : jmp:  Create c,  DOES> c@ jmpIF ;
@@ -420,7 +429,7 @@ $10 sets: seto setno  setb  setnb  sete setne  setna seta  sets setns  setpe set
   IF reg? IF >reg $90 or finish exit THEN  AX  THEN THEN
   $87 modfb ;
 
-: movx ( r/m reg opcode -- ) 0F, modfb ;
+: movx ( r/m reg opcode -- ) byte? @ xor mod0F ;
 : movsx ( r/m reg -- )  $BF movx ;
 : movzx ( r/m reg -- )  $B7 movx ;
 
@@ -436,7 +445,7 @@ $BC mod0F: BSF ( r/m reg -- )   $BD mod0F: BSR ( r/m reg -- )
 $06 bc0F: CLTS
 $08 bc0F: INVD  $09 bc0F: WBINVD
 
-: CMPXCHG ( reg r/m -- ) swap $A7 movx ;
+: CMPXCHG ( reg r/m -- ) swap $B1 movx ;
 : CMPXCHG8B ( r/m -- )   $8 $C7 movx ;
 : BSWAP ( reg -- )       >reg $C8 or finish0F ;
 : XADD ( r/m reg -- )    $C1 movx ;
@@ -469,7 +478,7 @@ $B4 mod0F: LFS ( m reg -- )
 $B5 mod0F: LGS ( m reg -- )
 \ Pentium/AMD K5 codes
 : cpuid ( -- )  0F, $A2 [A] , [F] ;
-: cmpchx8b ( m -- ) 0 $C7 mod0F ;
+: cmpchx8b ( m -- ) 11 $C7 mod0F ;
 : rdtsc ( -- )  0F, $31 [A] , [F] ;
 : rdmsr ( -- )  0F, $32 [A] , [F] ;
 : wrmsr ( -- )  0F, $30 [A] , [F] ;
@@ -482,7 +491,7 @@ $B5 mod0F: LGS ( m reg -- )
 $D8 bc: D8,   $D9 bc: D9,   $DA bc: DA,   $DB bc: DB,
 $DC bc: DC,   $DD bc: DD,   $DE bc: DE,   $DF bc: DF,
 
-: D9: Create c, DOES> D9, c@ finish ;
+: D9: Create c, DOES> D9, c@ -rex finish ;
 
 Variable fsize
 : .fs   0 fsize ! ;  : .fl   4 fsize ! ;  : .fx   3 fsize ! ;
@@ -513,7 +522,7 @@ $FC D9: FRNDINT $FD D9: FSCALE  $FE D9: FSIN    $FF D9: FCOS
 44 fop: FSUB    55 fop: FSUBR   66 fop: FDIV    77 fop: FDIVR
 
 : FCOMPP ( -- )  [A] 1 stp fcomp [F] ;
-: FBLD   ( fm -- ) 44 $D8 modf, ;
+: FBLD   ( fm -- ) 44 $DF modf, ;
 : FBSTP  ( fm -- ) 66 $DF modf, ;
 : FFREE  ( st -- ) 00 $DD modf, ;
 : FSAVE  ( fm -- ) 66 $DD modf, ;
@@ -524,12 +533,12 @@ $FC D9: FRNDINT $FD D9: FSCALE  $FE D9: FSIN    $FF D9: FCOS
 44 f@!: FLDENV  55 f@!: FLDCW   66 f@!: FSTENV  77 f@!: FSTCW
 
 \ fild fst fstsw fucom                                 22may93py
-: FUCOM ( st -- )  ?st st? IF 77 ELSE 66 THEN $DD modf, ;
+: FUCOM ( st -- )  ?st st? IF 55 ELSE 44 THEN $DD modf, ;
 : FUCOMPP ( -- )  [A] DA, $E9 , [F] ;
 : FNCLEX  ( -- )  [A] DB, $E2 , [F] ;
 : FCLEX   ( -- )  [A] fwait fnclex [F] ;
 : FSTSW ( r/m -- )
-  dup AX = IF  44  ELSE  ?mem 77  THEN  $DF modf, ;
+  dup AX = IF  44 $DF  ELSE  ?mem 77 $DD  THEN  modf, ;
 : f@!,  fsize @ 1 and IF  drop  ELSE  nip  THEN
     fsize @ $D9 or modf, ;
 : fx@!, ( mem/st l x -- )  rot  st? 0=
@@ -557,10 +566,12 @@ $10 cmovs: cmovo  cmovno   cmovb   cmovnb   cmovz  cmovnz   cmovbe  cmovnbe   cm
 : mmx: ( code -- )  Create c,  DOES> c@  mmx ;
 : mmxs ?DO  I mmx:  LOOP ;
 
-$64 $60 mmxs PUNPCKLBW PUNPCKLWD PUNOCKLDQ PACKUSDW
-$68 $64 mmxs PCMPGTB   PCMPGTW   PCMPGTD   PACKSSWB
+$64 $60 mmxs PUNPCKLBW PUNPCKLWD PUNPCKLDQ PACKSSWB
+$68 $64 mmxs PCMPGTB   PCMPGTW   PCMPGTD   PACKUSWB
 $6C $68 mmxs PUNPCKHBW PUNPCKHWD PUNPCKHDQ PACKSSDW
-$78 $74 mmxs PCMPEQB   PCMPEQW   PCMPEQD   EMMS
+$77 $74 mmxs PCMPEQB   PCMPEQW   PCMPEQD
+: EMMS  -rex $77 finish0F ;
+' PUNPCKLDQ Alias PUNOCKLDQ \ old spelling
 $DA $D8 mmxs PSUBUSB   PSUBUSW
 $EA $E8 mmxs PSUBSB    PSUBSW
 $FB $F8 mmxs PSUBB     PSUBW     PSUBD
@@ -624,7 +635,8 @@ $BF 3Dnow: PAVGUSB
 
 \ 3Dnow!+MMX/SSE2 opcodes (Athlon/Athlon64)   21apr00py/14aug10dk
 
-$F7 mmx: MASKMOVQ             $E7 mmx: MOVNTQ
+$F7 mmx: MASKMOVQ
+: MOVNTQ ( mm m64 -- )  SWAP $E7 mmx ;
 $E0 mmx: PAVGB                $E3 mmx: PAVGW
 $C5 mmx: PEXTRW               $C4 mmx: PINSRW
 $EE mmx: PMAXSW               $DE mmx: PMAXUB
@@ -634,7 +646,7 @@ $F6 mmx: PSADBW               $70 mmx: PSHUFW
 
 $0C 3Dnow: PI2FW                $1C 3Dnow: PF2IW
 $8A 3Dnow: PFNACC               $8E 3Dnow: PFPNACC
-$BB 3Dnow: PSWABD                  : SFENCE  .d $ae $f8 ib! finish0f ;     
+$BB 3Dnow: PSWAPD                  : SFENCE  .d $ae $f8 ib! finish0f ;
 : PREFETCHNTA  .d 000 $18 mod0F ;  : PREFETCHT0 .d 010 $18 mod0F ;
 : PREFETCHT1   .d 020 $18 mod0F ;  : PREFETCHT2 .d  030 $18 mod0F ;
 
@@ -688,7 +700,7 @@ $0f57 sse2xa xorps xorpd
 $0f2e sse2xa ucomiss ucomisd
 $0f2f sse2xa comiss comisd
 $0f5b sse2xa cvtdq2ps cvtps2dq   $f30f5b 0 sse: cvttps2dq 
-$0fe6 sse2xb cvtdq2pd cvtpd2dq   $660f5b 0 sse: cvttpd2dq 
+$0fe6 sse2xb cvtdq2pd cvtpd2dq   $660fe6 0 sse: cvttpd2dq
 $0f2d sse2xa cvtps2pi cvtpd2pi   
 $0f2a sse2xa cvtpi2ps cvtpi2pd   
 ( these take .d/.q size prefix:)
