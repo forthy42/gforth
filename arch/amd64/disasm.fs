@@ -272,7 +272,7 @@ Defer .code
 : .movi   .b? tab mod@ drop .ptr ., .imm ;
 : .movs   tab mod@  opcode @ 2 and
   IF  .seg ., .addr  ELSE  >r .addr ., r> .seg  THEN ;
-: .str    .b? " dwb" 1+ length @ + c@ emit ;
+: .str    .b? s" dwb" drop length @ + c@ emit ;
 : .far    tab .seg# ;
 : .modiv   .modt ., .imm ;
 : .modib   .modt ., 2 length ! .imm ;
@@ -309,9 +309,9 @@ Defer .code
 : .bt     opcode @ 3 rshift 7 and grp8 *." tab .rmod ;
 Create  lbswap  0 c, 3 c, 3 c, 0 c,
 : .movrx  tab  opcode @ dup 3 and lbswap + c@ xor 7 and >r
-  mod@ r@ 1 and  IF  swap 7 and .r/reg .,  THEN
-  r@ 2/ " CDT?" + 1+ c@ swap 0 <<# # 'R hold rot hold #> type
-  #>> r> 1 and  0= IF  ., 7 and .m/reg  THEN ;
+  mod@ r@ 1 and  IF  swap .r/reg .,  THEN
+  r@ 2/ s" CDT?" drop + c@ swap 0 <<# # 'R hold rot hold #> type
+  #>> r> 1 and  0= IF  ., .m/reg  THEN ;
 : .lxs  opcode @ 7 and "seg1 *." .modt ;
 : .shd  tab .rmod ., 2 length ! opcode @ 1 and
   IF  1 .r/reg  ELSE  .imm  THEN ;
@@ -360,7 +360,7 @@ $0C flt, bld     $0D flt, ild     $0E flt, bstp    $0F flt, istp
     dup 7E0 = IF  drop ." stsw" tab ." AX" exit  THEN
     dup 600 and 7 rshift over $18 and 3 rshift or >r fopatable
     BEGIN  count $1F and r@ <  WHILE  count +  REPEAT
-    dup 1- c@ r> = 0= IF  drop  " ??"  THEN
+    dup 1- c@ r> <> IF  drop  c" ??"  THEN
     count type tab $FF and .addr ;
 
 
