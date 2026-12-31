@@ -1,7 +1,7 @@
 \         *** Assembler for the Athlon64 ***           17jul04py
 
 \ Authors: David Kühling, Bernd Paysan, Anton Ertl
-\ Copyright (C) 2000,2001,2003,2004,2007,2010,2017,2019,2020,2021,2024 Free Software Foundation, Inc.
+\ Copyright (C) 2000,2001,2003,2004,2007,2010,2017,2019,2020,2021,2024,2026 Free Software Foundation, Inc.
 
 \ This file is part of Gforth.
 
