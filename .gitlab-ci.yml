@@ -12,7 +12,7 @@ before_script:
     - ./config.status --file=debian/control
     - ./config.status --file=debian/changelog
     - make distclean
-    - dpkg-buildpackage -uc -us -d -b -j4 -a$ARCH
+    - dpkg-buildpackage -uc -us -d -b -j4 -a${ARCH%-*}
     - mkdir -p debian/$DISTRIBUTION/$ARCH
     - rm -f debian/$DISTRIBUTION/$ARCH/*.deb
     - mv ../*.deb debian/$DISTRIBUTION/$ARCH/
@@ -27,4 +27,4 @@ build:
   parallel:
     matrix:
       - DISTRIBUTION: [unstable, stable, oldstable]
-        ARCH: [amd64, i386]
+        ARCH: [amd64, i386, arm64-v8]
