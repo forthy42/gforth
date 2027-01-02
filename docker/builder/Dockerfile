@@ -21,9 +21,9 @@ RUN echo Specified gcc version is ${GCC} \
      if test "${GCC%%[0-9]*}" = "gcc-"; then echo ln -fs /usr/bin/$GCC /usr/bin/gcc; ln -fs /usr/bin/$GCC /usr/bin/gcc; if test -f /usr/bin/x86_64-linux-gnu-$GCC; then ln -fs /usr/bin/x86_64-linux-gnu-$GCC /usr/bin/x86_64-linux-gnu-gcc; fi; fi
 RUN if ! apt -y install gforth; then \
          if which wcurl >/dev/null 2>&1; then \
-	     wcurl https://www.complang.tuwien.ac.at/forth/gforth/gforth-0.7.3.tar.gz; \
+	     wcurl https://www.complang.tuwien.ac.at/forth/gforth/old/gforth-0.7.3.tar.gz; \
 	 else \
-	     apt -y install wget; wget https://www.complang.tuwien.ac.at/forth/gforth/gforth-0.7.3.tar.gz; \
+	     apt -y install wget; wget https://www.complang.tuwien.ac.at/forth/gforth/old/gforth-0.7.3.tar.gz; \
 	 fi; \
        	 tar zxf gforth-0.7.3.tar.gz; \
 	 BARCH=$(bash --version | grep -w bash | sed -e 's/.*(\([^ ]*\))$/\1/g'); \
